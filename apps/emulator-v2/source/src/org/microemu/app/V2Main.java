@@ -76,6 +76,13 @@ public class V2Main extends Main {
 	private static JTabbedPane tabs;
 	private static JPanel grid;
 	private static boolean gridMode = true;
+	/** Cách phóng: 0 Tự động (cũ, tối đa 3x), 1 Số nguyên (nét, không nhòe), 2 Vừa khung (tối đa 6x). */
+	static int viewMode = 0;
+	/** Nội suy: 0 Tự động (cũ: gần nhất khi phóng, mượt khi thu), 1 Gần nhất, 2 Mượt. */
+	static int interpMode = 0;
+	/** Cửa sổ nhớ lại: x,y,w,h,maximized (null = chưa có). */
+	static int[] winState = null;
+	private static boolean fullscreen = false;
 	private static volatile Slot selected;
 	static final Color BG = new Color(0x14161D), TILE = new Color(0x1C1E27), CARD = new Color(0x242733),
 			ACCENT = new Color(0x00AEEF), HEAD = new Color(0x1E2A44), FG = new Color(0xE6E8EF), DIM = new Color(0x8A8FA3);
@@ -227,7 +234,15 @@ public class V2Main extends Main {
 			pw = Math.max(1, d.width);
 			ph = Math.max(1, d.height);
 			double w = Math.max(1, getWidth() - 8), h = Math.max(1, getHeight() - 8);
-			sc = Math.max(0.1, Math.min(Math.min(w / pw, h / ph), 3.0));
+			double fit = Math.min(w / pw, h / ph);
+			if (viewMode == 1) {
+				sc = fit >= 1 ? Math.min(Math.floor(fit), 6.0) : fit;
+			} else if (viewMode == 2) {
+				sc = Math.min(fit, 6.0);
+			} else {
+				sc = Math.min(fit, 3.0);
+			}
+			sc = Math.max(0.1, sc);
 			ox = (int) ((getWidth() - pw * sc) / 2);
 			oy = (int) ((getHeight() - ph * sc) / 2);
 			if (dev.getWidth() != pw || dev.getHeight() != ph || dev.getX() != 0 || dev.getY() != 0) {
@@ -258,8 +273,10 @@ public class V2Main extends Main {
 			java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
 			try {
 				g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-						sc >= 1 ? java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
-								: java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+						interpMode == 1 ? java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+								: interpMode == 2 ? java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR
+										: sc >= 1 ? java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+												: java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 				g2.translate(ox, oy);
 				((SwingDisplayComponent) dev.getDisplayComponent()).paintScaled(g2, (int) Math.round(pw * sc), (int) Math.round(ph * sc));
 			} finally {
@@ -609,6 +626,160 @@ public class V2Main extends Main {
 		}
 	}
 
+	// ---- menu "Xem", F11, công cụ dữ liệu (từ 1.4.0)
+	private JMenu buildViewMenu(JCheckBoxMenuItem tabMode, JCheckBoxMenuItem gridItem, JMenu size) {
+		JMenu v = new JMenu("Xem");
+		v.add(tabMode);
+		v.add(gridItem);
+		v.add(size);
+		v.addSeparator();
+		JMenu zoom = new JMenu("Phóng");
+		String[] zn = { "Tự động (như cũ, tối đa 3x)", "Số nguyên (nét, không nhòe)", "Vừa khung (tối đa 6x)" };
+		javax.swing.ButtonGroup zg = new javax.swing.ButtonGroup();
+		for (int i = 0; i < zn.length; i++) {
+			final int k = i;
+			javax.swing.JRadioButtonMenuItem it = new javax.swing.JRadioButtonMenuItem(zn[i], viewMode == i);
+			it.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					viewMode = k;
+					repaintViews();
+					saveTabs();
+				}
+			});
+			zg.add(it);
+			zoom.add(it);
+		}
+		v.add(zoom);
+		JMenu ip = new JMenu("Nội suy ảnh");
+		String[] in = { "Tự động (như cũ)", "Gần nhất (sắc nét)", "Mượt (bilinear)" };
+		javax.swing.ButtonGroup ig = new javax.swing.ButtonGroup();
+		for (int i = 0; i < in.length; i++) {
+			final int k = i;
+			javax.swing.JRadioButtonMenuItem it = new javax.swing.JRadioButtonMenuItem(in[i], interpMode == i);
+			it.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					interpMode = k;
+					repaintViews();
+					saveTabs();
+				}
+			});
+			ig.add(it);
+			ip.add(it);
+		}
+		v.add(ip);
+		v.addSeparator();
+		final JCheckBoxMenuItem fs = new JCheckBoxMenuItem("Toàn màn hình", fullscreen);
+		fs.setAccelerator(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0));
+		fs.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				setFullscreen(fs.isSelected());
+			}
+		});
+		v.add(fs);
+		JMenuItem max = new JMenuItem("Phóng to / Khôi phục cửa sổ");
+		max.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				setExtendedState((getExtendedState() & java.awt.Frame.MAXIMIZED_BOTH) != 0 ? java.awt.Frame.NORMAL
+						: java.awt.Frame.MAXIMIZED_BOTH);
+			}
+		});
+		v.add(max);
+		return v;
+	}
+
+	private void repaintViews() {
+		for (SlotView sv : VIEWS.values()) {
+			sv.revalidate();
+			sv.repaint();
+		}
+	}
+
+	/** Toàn màn hình: bỏ viền cửa sổ + phóng tối đa; thanh menu vẫn hiện. */
+	void setFullscreen(boolean on) {
+		if (on == fullscreen) {
+			return;
+		}
+		fullscreen = on;
+		boolean vis = isVisible();
+		dispose();
+		setUndecorated(on);
+		setExtendedState(on ? java.awt.Frame.MAXIMIZED_BOTH : java.awt.Frame.NORMAL);
+		if (vis) {
+			setVisible(true);
+		}
+	}
+
+	private void addDataItems() {
+		JMenuItem ex = new JMenuItem("Xuất bộ dữ liệu (.zip)...");
+		ex.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				saveTabs();
+				DataTools.exportBundle(V2Main.this);
+			}
+		});
+		JMenuItem im = new JMenuItem("Nhập bộ dữ liệu (.zip)...");
+		im.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (DataTools.importBundle(V2Main.this)) {
+					DataTools.exitNow();
+				}
+			}
+		});
+		JMenuItem rs = new JMenuItem("Khôi phục từ sao lưu...");
+		rs.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				if (DataTools.restoreBackup(V2Main.this)) {
+					DataTools.exitNow();
+				}
+			}
+		});
+		JMenuItem od = new JMenuItem("Mở thư mục dữ liệu");
+		od.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				DataTools.openDataDir(V2Main.this);
+			}
+		});
+		menuFile.add(ex);
+		menuFile.add(im);
+		menuFile.add(rs);
+		menuFile.add(od);
+	}
+
+	private void addHelpTools() {
+		if (menuHelp == null) {
+			return;
+		}
+		menuHelp.addSeparator();
+		JMenuItem od = new JMenuItem("Mở thư mục dữ liệu");
+		od.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				DataTools.openDataDir(V2Main.this);
+			}
+		});
+		JMenuItem rp = new JMenuItem("Xuất báo cáo lỗi (.zip)...");
+		rp.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				DataTools.exportReport(V2Main.this);
+			}
+		});
+		menuHelp.add(od);
+		menuHelp.add(rp);
+	}
+
+	/** Ghi lại vị trí/kích thước cửa sổ (không ghi khi đang toàn màn hình). */
+	static void captureWindow(java.awt.Frame f) {
+		if (fullscreen) {
+			return;
+		}
+		boolean mx = (f.getExtendedState() & java.awt.Frame.MAXIMIZED_BOTH) != 0;
+		java.awt.Rectangle b = f.getBounds();
+		if (mx && winState != null) {
+			winState[4] = 1;
+		} else {
+			winState = new int[] { b.x, b.y, b.width, b.height, mx ? 1 : 0 };
+		}
+	}
+
 	static void saveTabs() {
 		try {
 			File f = tabsFile();
@@ -620,6 +791,12 @@ public class V2Main extends Main {
 			sb.append("ui=2\n");
 			sb.append("grid=").append(gridMode).append('\n');
 			sb.append("size=").append(defW).append('x').append(defH).append('\n');
+			sb.append("view=").append(viewMode).append('\n');
+			sb.append("interp=").append(interpMode).append('\n');
+			if (winState != null) {
+				sb.append("win=").append(winState[0]).append(',').append(winState[1]).append(',').append(winState[2])
+						.append(',').append(winState[3]).append(',').append(winState[4]).append('\n');
+			}
 			for (Slot s : SLOTS) {
 				sb.append("tab|").append(s.id).append('|').append(s.jarPath == null ? "" : s.jarPath).append('|')
 						.append(s.getWidthPx()).append('|').append(s.getHeightPx()).append('\n');
@@ -653,6 +830,18 @@ public class V2Main extends Main {
 						String[] p = line.substring(5).split("x");
 						defW = Integer.parseInt(p[0]);
 						defH = Integer.parseInt(p[1]);
+					} else if (line.startsWith("view=")) {
+						viewMode = Math.max(0, Math.min(2, Integer.parseInt(line.substring(5).trim())));
+					} else if (line.startsWith("interp=")) {
+						interpMode = Math.max(0, Math.min(2, Integer.parseInt(line.substring(7).trim())));
+					} else if (line.startsWith("win=")) {
+						String[] p = line.substring(4).split(",");
+						if (p.length == 5) {
+							winState = new int[5];
+							for (int i = 0; i < 5; i++) {
+								winState[i] = Integer.parseInt(p[i].trim());
+							}
+						}
 					} else if (line.startsWith("tab|")) {
 						r.add(line.split("\\|", -1));
 					}
@@ -907,6 +1096,8 @@ public class V2Main extends Main {
 		});
 		menuFile.add(list);
 		menuFile.addSeparator();
+		addDataItems();
+		menuFile.addSeparator();
 		JMenuItem exit = new JMenuItem("Thoát");
 		exit.setAccelerator(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_Q, ActionEvent.CTRL_MASK));
 		exit.addActionListener(menuExitListener);
@@ -981,11 +1172,6 @@ public class V2Main extends Main {
 				showProxyManager();
 			}
 		});
-		m.insert(tabMode, 0);
-		m.insert(gridItem, 1);
-		m.insert(size, 2);
-		m.insertSeparator(3);
-		m.addSeparator();
 		m.add(pmgr);
 		m.add(menuMIDletNetworkConnection);
 		m.add(menuLogConsole);
@@ -1047,7 +1233,8 @@ public class V2Main extends Main {
 			}
 		});
 		sync.add(sel);
-		bar.add(sync, 1);
+		bar.add(buildViewMenu(tabMode, gridItem, size), 1);
+		bar.add(sync, 2);
 
 		JMenu proxy = new JMenu("Proxy tab");
 		JMenuItem pm = new JMenuItem("Proxy Management...");
@@ -1083,7 +1270,7 @@ public class V2Main extends Main {
 			}
 		});
 		proxy.add(clr);
-		bar.add(proxy, 2);
+		bar.add(proxy, 3);
 
 		JMenu mem = new JMenu("Bộ nhớ");
 		JMenuItem gc = new JMenuItem("Dọn RAM ngay");
@@ -1111,8 +1298,9 @@ public class V2Main extends Main {
 			auto.add(it);
 		}
 		mem.add(auto);
-		bar.add(mem, 3);
-		bar.add(m, 4);
+		bar.add(mem, 4);
+		bar.add(m, 5);
+		addHelpTools();
 
 		// thanh cong cu ben phai (giong V2 goc)
 		bar.add(Box.createHorizontalGlue());
@@ -2115,6 +2303,26 @@ public class V2Main extends Main {
 					app.setSize(Math.min(scr.width - 40, Math.max(700, (defW + 24) * 5 + 40)),
 							Math.min(scr.height - 80, Math.max(560, (defH + 60) * 3 + 120)));
 					app.setLocationRelativeTo(null);
+					if (winState != null) {
+						java.awt.Rectangle sb = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+								.getMaximumWindowBounds();
+						int ww = Math.max(400, Math.min(winState[2], sb.width)), hh = Math.max(300, Math.min(winState[3], sb.height));
+						int xx = Math.max(sb.x, Math.min(winState[0], sb.x + sb.width - 100));
+						int yy = Math.max(sb.y, Math.min(winState[1], sb.y + sb.height - 60));
+						app.setBounds(xx, yy, ww, hh);
+						if (winState[4] == 1) {
+							app.setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
+						}
+					}
+					app.addComponentListener(new java.awt.event.ComponentAdapter() {
+						public void componentResized(java.awt.event.ComponentEvent e) {
+							captureWindow(app);
+						}
+
+						public void componentMoved(java.awt.event.ComponentEvent e) {
+							captureWindow(app);
+						}
+					});
 					app.setVisible(true);
 				}
 			});

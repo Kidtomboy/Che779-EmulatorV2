@@ -4,6 +4,11 @@ Chỉ ghi những gì **phiên bản hiện tại** đang làm được. Lịch 
 
 ## [1.4.0] — đang phát triển (chưa phát hành, chưa chạy thử trên Windows: `NOT_RUN`)
 
+### Giao diện (đã làm, chạy thử trên Linux/Xvfb; Windows `NOT_RUN`)
+- Menu mới **Xem** (Dạng Tab/Lưới, Kích thước màn hình tab, **Phóng**, **Nội suy ảnh**, Toàn màn hình **F11**, Phóng to/Khôi phục). Hai mục Phóng/Nội suy mặc định "Tự động" = đúng cách vẽ của 1.3.1; chọn "Số nguyên" + "Gần nhất" để hình luôn nét. Lựa chọn được nhớ trong `tabs.txt`.
+- Menu **File**: Xuất/Nhập bộ dữ liệu (.zip, mật khẩu proxy mã hóa lại bằng cụm mật khẩu; để trống = không xuất mật khẩu), Khôi phục từ sao lưu, Mở thư mục dữ liệu. Menu **Help**: Mở thư mục dữ liệu, Xuất báo cáo lỗi (không chứa proxy).
+- Cửa sổ nhớ vị trí, kích thước, trạng thái phóng to. Toàn màn hình chưa kiểm chứng trên Windows thật.
+
 ### Dữ liệu (đã làm, kiểm thử `BUILD_VERIFIED` trên Linux)
 - `tabs.txt`, `proxies.txt`, `tab_proxies.txt` có dòng đầu `#che779 schema=2`; tệp cũ tự chuyển đổi khi mở.
 - Mật khẩu proxy được mã hóa AES-GCM (khóa ngẫu nhiên trong `.key`); mật khẩu cũ dạng chữ thường tự được mã hóa lần ghi đầu.

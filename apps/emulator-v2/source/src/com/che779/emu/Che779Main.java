@@ -26,6 +26,8 @@ public final class Che779Main {
     private Che779Main() {}
 
     public static void main(String[] args) throws Exception {
+        // thư mục dữ liệu phải được đặt TRƯỚC mọi lần gọi dataDir() (nếu không sẽ tạo nhầm thư mục của V1)
+        org.microemu.app.Che779.APP_DIR = "Che779-EmulatorV2";
         int base = Integer.getInteger(PROP_PORT, 7790);
         try {
             port = new IpcServer(base).start();
