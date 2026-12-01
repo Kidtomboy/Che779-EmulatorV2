@@ -114,6 +114,8 @@ Hoặc chạy trực tiếp: `java -jar Che779_EmulatorV2.jar [game1.jar game2.j
 
 Bên trong: `Che779V2.xml` (cấu hình), `proxies.txt`, `servers.txt`, `tabs.txt`, `tab_proxies.txt`, RMS riêng từng tab và `Che779V2.log` (ghi lại mỗi lần chạy — gửi file này khi báo lỗi). Dữ liệu **không** ghi vào thư mục bạn giải nén, nên cập nhật bản mới không mất dữ liệu.
 
+**Từ 1.4.0:** các tệp `tabs.txt`, `proxies.txt`, `tab_proxies.txt` có dòng đầu `#che779 schema=2`; bản cũ được tự chuyển đổi. Mật khẩu proxy được **mã hóa** (khóa ngẫu nhiên trong tệp `.key` cùng thư mục — đừng gửi tệp này cho ai). Mỗi lần mở chương trình, lần ghi đầu tiên sẽ chép bản cũ vào `backup\<ngày-giờ>\` (giữ 5 bản gần nhất). Ghi tệp theo kiểu tạm-rồi-đổi-tên nên mất điện không làm hỏng dữ liệu.
+
 Muốn Clean RAM sâu hơn trên Windows? Đặt `jna.jar` vào thư mục `lib/` cạnh jar (tùy chọn); không có thì dùng PowerShell.
 
 ---

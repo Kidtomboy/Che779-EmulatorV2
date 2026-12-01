@@ -2,6 +2,14 @@
 
 Chỉ ghi những gì **phiên bản hiện tại** đang làm được. Lịch sử các bản trước không còn được lưu ở đây.
 
+## [1.4.0] — đang phát triển (chưa phát hành, chưa chạy thử trên Windows: `NOT_RUN`)
+
+### Dữ liệu (đã làm, kiểm thử `BUILD_VERIFIED` trên Linux)
+- `tabs.txt`, `proxies.txt`, `tab_proxies.txt` có dòng đầu `#che779 schema=2`; tệp cũ tự chuyển đổi khi mở.
+- Mật khẩu proxy được mã hóa AES-GCM (khóa ngẫu nhiên trong `.key`); mật khẩu cũ dạng chữ thường tự được mã hóa lần ghi đầu.
+- Ghi nguyên tử cho cả ba tệp; lần ghi đầu mỗi phiên sao lưu bản cũ vào `backup/<ngày-giờ>/` (giữ 5 bản).
+- Linux/Termux: mỗi bản một thư mục `~/.che779/Che779-EmulatorV2`; dữ liệu cũ ở `~/.che779` được **chép** sang (không xóa bản cũ).
+
 ## [1.3.1] — Bản phát hành (chỉ Windows)
 
 - **Nhật ký build:** CI đăng log mỗi lần push main lên Release `buildlog`; Phát hành kiểm tra thẻ khớp `VERSION`.

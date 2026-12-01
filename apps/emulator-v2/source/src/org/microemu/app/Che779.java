@@ -26,7 +26,11 @@ public final class Che779 {
 			if (appdata != null && appdata.length() > 0) {
 				return new java.io.File(new java.io.File(appdata, "Che779"), APP_DIR);
 			}
-			return new java.io.File(System.getProperty("user.home"), ".che779");
+			// Linux/Termux: mỗi bản một thư mục riêng ~/.che779/<APP_DIR> (từ 1.4.0); lần đầu chép dữ liệu cũ sang
+			java.io.File base = new java.io.File(System.getProperty("user.home"), ".che779");
+			java.io.File dir = new java.io.File(base, APP_DIR);
+			DataStore.migrateLegacyLinux(base, dir, APP_DIR.endsWith("V2"));
+			return dir;
 		} catch (SecurityException e) {
 			return null;
 		}

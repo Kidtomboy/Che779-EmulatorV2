@@ -12,6 +12,7 @@ Che779 Emulator V2 là **một tiến trình Java** chứa nhiều tab. Mỗi ta
 | `SlotCommon / SlotContext` | Trạng thái và ngữ cảnh dùng chung của slot; gắn slot với luồng game |
 | `ui.swing.SlotBinder`, `SyncHook` | Nối giao diện với slot; đồng bộ phím và chuột giữa các tab |
 | `org.microemu.app.Che779`, `ProxyManager`, `ProxyPanel`, `Servers` | Cấu hình Che779, quản lý proxy, danh sách máy chủ |
+| `org.microemu.app.DataStore`, `Secret` | (1.4.0) Ghi nguyên tử, tiêu đề `#che779 schema=N`, sao lưu 5 bản, khôi phục, chép dữ liệu Linux cũ; mã hóa mật khẩu proxy (AES-GCM, khóa cục bộ hoặc cụm mật khẩu khi xuất) |
 | `com.che779.emu.CleanRam`, `JnaClean` | Dọn RAM (JNA tùy chọn, dự phòng PowerShell trên Windows) |
 | `com.che779.emu.IpcServer` | Cổng điều khiển TCP loopback |
 | `org.microemu.*` | MicroEmulator 3.0.0 gốc (Apache 2.0) |

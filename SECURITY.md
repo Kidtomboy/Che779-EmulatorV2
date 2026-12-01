@@ -16,7 +16,7 @@ Nếu bạn tìm thấy lỗ hổng, **đừng đăng công khai** trong Issue. 
 |---|---|---|
 | IPC chưa có xác thực | Trung bình | Tiến trình khác của cùng người dùng biết cổng thì gửi được lệnh (`quit`, `text`, `proxy`, `screenshot`...). |
 | Lệnh `screenshot` ghi file | Trung bình | Ghi ảnh ra đường dẫn do bên gọi chỉ định, theo quyền người dùng. |
-| Mật khẩu proxy lưu dạng chữ thường | Trung bình | Lưu trong `tab_proxies.txt` và `proxies.txt`; chưa kiểm quyền file trên Windows. |
+| Mật khẩu proxy (từ 1.4.0 được mã hóa AES-GCM, khóa trong tệp `.key`) | Thấp–trung bình | Chống xem lén và lộ khi gửi nhầm tệp proxy; KHÔNG chống người có cả tệp dữ liệu lẫn `.key`. Quyền `.key` chỉ chủ tài khoản (Linux đã kiểm; Windows dựa cờ chủ sở hữu của Java, chưa kiểm ACL). Mật khẩu truyền qua `-Dche779.proxy` từ Remoter vẫn hiện trong dòng lệnh tiến trình. |
 
 Khuyến nghị: không mở cổng IPC ra mạng (không bind `0.0.0.0`, không đưa qua đường hầm công cộng). Kế hoạch xử lý: `docs/ROADMAP.md`.
 

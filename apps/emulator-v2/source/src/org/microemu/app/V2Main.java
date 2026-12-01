@@ -514,23 +514,22 @@ public class V2Main extends Main {
 			if (f == null) {
 				return;
 			}
-			f.getParentFile().mkdirs();
-			PrintWriter w = new PrintWriter(new OutputStreamWriter(new java.io.FileOutputStream(f), "UTF-8"));
-			try {
-				for (Slot s : SLOTS) {
-					if (!ProxyManager.hasSlotSetting(s.id)) {
-						continue;
-					}
-					ProxyManager.Proxy p = ProxyManager.slotProxyOf(s.id);
-					if (p == null) {
-						w.println(s.id + "|D");
-					} else {
-						w.println(s.id + "|P|" + p.host + "|" + p.port + "|" + p.user + "|" + p.pass + "|" + p.type);
-					}
+			StringBuilder sb = new StringBuilder();
+			sb.append(DataStore.HEADER).append('\n');
+			for (Slot s : SLOTS) {
+				if (!ProxyManager.hasSlotSetting(s.id)) {
+					continue;
 				}
-			} finally {
-				w.close();
+				ProxyManager.Proxy p = ProxyManager.slotProxyOf(s.id);
+				if (p == null) {
+					sb.append(s.id).append("|D\n");
+				} else {
+					// mật khẩu được mã hóa (Secret) trước khi ghi
+					sb.append(s.id).append("|P|").append(p.host).append('|').append(p.port).append('|').append(p.user)
+							.append('|').append(Secret.enc(p.pass)).append('|').append(p.type).append('\n');
+				}
 			}
+			DataStore.writeAtomic(f, sb.toString());
 		} catch (Throwable t) {
 			Logger.debug("saveSlotProxies", t.toString());
 		}
@@ -542,11 +541,20 @@ public class V2Main extends Main {
 			return;
 		}
 		loadingProxies = true;
+		boolean legacy = false;
 		try {
 			BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
 			try {
 				String line;
+				boolean first = true;
 				while ((line = br.readLine()) != null) {
+					if (first) {
+						first = false;
+						legacy = !DataStore.isCurrent(line);
+					}
+					if (line.startsWith("#")) {
+						continue;
+					}
 					String[] p = line.split("\\|", -1);
 					if (p.length < 2) {
 						continue;
@@ -576,7 +584,7 @@ public class V2Main extends Main {
 							found.host = p[2];
 							found.port = port;
 							found.user = p[4];
-							found.pass = p[5];
+							found.pass = Secret.dec(p[5]);
 							found.type = p[6];
 							ProxyManager.all().add(found);
 							ProxyManager.save();
@@ -592,6 +600,10 @@ public class V2Main extends Main {
 		} finally {
 			loadingProxies = false;
 		}
+		if (legacy) {
+			// định dạng trước 1.4.0: sao lưu rồi ghi lại có tiêu đề và mật khẩu mã hóa
+			saveSlotProxies();
+		}
 		for (SlotView sv : VIEWS.values()) {
 			sv.refresh();
 		}
@@ -603,27 +615,17 @@ public class V2Main extends Main {
 			if (f == null) {
 				return;
 			}
-			f.getParentFile().mkdirs();
-			// Ghi ra tep tam roi doi ten de mat dien giua chung khong lam hong tabs.txt
-			File tmp = new File(f.getPath() + ".tmp");
-			PrintWriter w = new PrintWriter(new OutputStreamWriter(new java.io.FileOutputStream(tmp), "UTF-8"));
-			try {
-				w.println("ui=2");
-				w.println("grid=" + gridMode);
-				w.println("size=" + defW + "x" + defH);
-				for (Slot s : SLOTS) {
-					w.println("tab|" + s.id + "|" + (s.jarPath == null ? "" : s.jarPath) + "|" + s.getWidthPx() + "|"
-							+ s.getHeightPx());
-				}
-			} finally {
-				w.close();
+			StringBuilder sb = new StringBuilder();
+			sb.append(DataStore.HEADER).append('\n');
+			sb.append("ui=2\n");
+			sb.append("grid=").append(gridMode).append('\n');
+			sb.append("size=").append(defW).append('x').append(defH).append('\n');
+			for (Slot s : SLOTS) {
+				sb.append("tab|").append(s.id).append('|').append(s.jarPath == null ? "" : s.jarPath).append('|')
+						.append(s.getWidthPx()).append('|').append(s.getHeightPx()).append('\n');
 			}
-			try {
-				java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-						java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-			} catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-				java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-			}
+			// ghi nguyên tử + sao lưu bản cũ một lần mỗi phiên (DataStore)
+			DataStore.writeAtomic(f, sb.toString());
 		} catch (Throwable t) {
 			Logger.debug("saveTabs", t.toString());
 		}

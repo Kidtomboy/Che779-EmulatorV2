@@ -19,7 +19,7 @@ Mỗi ô tab có `Tab N: [tên game]`, ô **Sync**, nút **P** (proxy riêng: Tr
 | | Windows |
 |---|---|
 | Thư mục | `%APPDATA%\Che779\Che779-EmulatorV2` |
-| Nội dung | `Che779V2.xml` (cấu hình), `proxies.txt`, `servers.txt`, `tabs.txt`, `tab_proxies.txt`, RMS từng tab, `Che779V2.log` |
+| Nội dung | `Che779V2.xml` (cấu hình), `proxies.txt`, `servers.txt`, `tabs.txt`, `tab_proxies.txt`, RMS từng tab, `Che779V2.log`, `.key` (khóa mã hóa mật khẩu proxy), `backup\` (5 bản sao lưu gần nhất) |
 
 Tab báo "Game đã thoát" hoặc "Tab gặp sự cố" có nút **Xem log**; gửi file `Che779V2.log` khi báo lỗi.
 
