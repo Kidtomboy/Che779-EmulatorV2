@@ -19,6 +19,8 @@ public class MigrateLinuxTest {
 		if (v2) {
 			Che779.APP_DIR = "Che779-EmulatorV2";
 		}
+		// thư mục đích đã được script tạo sẵn (có filesystem rỗng) vẫn phải nhận dữ liệu cũ
+		new File(base, Che779.APP_DIR + "/filesystem/e").mkdirs();
 		File d = Che779.dataDir();
 		boolean ok;
 		if (v2) {
