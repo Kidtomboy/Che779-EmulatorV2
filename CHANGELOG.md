@@ -7,6 +7,8 @@ Chỉ ghi những gì **phiên bản hiện tại** đang làm được. Lịch 
 ### Giao diện (đã làm, chạy thử trên Linux/Xvfb; Windows `NOT_RUN`)
 - Menu mới **Xem** (Dạng Tab/Lưới, Kích thước màn hình tab, **Phóng**, **Nội suy ảnh**, Toàn màn hình **F11**, Phóng to/Khôi phục). Hai mục Phóng/Nội suy mặc định "Tự động" = đúng cách vẽ của 1.3.1; chọn "Số nguyên" + "Gần nhất" để hình luôn nét. Lựa chọn được nhớ trong `tabs.txt`.
 - Menu **File**: Xuất/Nhập bộ dữ liệu (.zip, mật khẩu proxy mã hóa lại bằng cụm mật khẩu; để trống = không xuất mật khẩu), Khôi phục từ sao lưu, Mở thư mục dữ liệu. Menu **Help**: Mở thư mục dữ liệu, Xuất báo cáo lỗi (không chứa proxy).
+- Menu **Xem → Giao diện**: Tối (mặc định) hoặc Sáng; áp dụng khi mở lại chương trình.
+- Chuột phải vào tiêu đề tab: **Ghi chú tab**, **Màu tab** (dải màu bên trái), **Khóa tab** (chặn đóng/xóa nhầm, kể cả "Đóng tất cả game"). Lưu trong `tabs.txt` (dòng `meta|`).
 - Cửa sổ nhớ vị trí, kích thước, trạng thái phóng to. Toàn màn hình chưa kiểm chứng trên Windows thật.
 
 ### Dữ liệu (đã làm, kiểm thử `BUILD_VERIFIED` trên Linux)

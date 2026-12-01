@@ -97,7 +97,7 @@ Hoặc chạy trực tiếp: `java -jar Che779_EmulatorV2.jar [game1.jar game2.j
 ## 📖 Hướng dẫn sử dụng
 
 - **Ô tab:** mỗi ô có `Tab N: [tên game]`, ô **Sync** (tham gia đồng bộ), nút **P** (proxy riêng: Trực tiếp / Dùng chung / từng proxy / Quản lý danh sách) và nút **×** đóng game.
-- **Quản lý tab:** thêm game hoặc tab trống, đóng game, xóa tab, đóng tất cả, danh sách tab. Chuyển **Dạng Tab** hoặc **Dạng Lưới**, chọn cách phóng/nội suy ảnh và bật **Toàn màn hình (F11)** ở menu **Xem**. Xuất/nhập bộ dữ liệu, khôi phục sao lưu ở menu **File**.
+- **Quản lý tab:** thêm game hoặc tab trống, đóng game, xóa tab, đóng tất cả, danh sách tab. Chuyển **Dạng Tab** hoặc **Dạng Lưới**, chọn cách phóng/nội suy ảnh và bật **Toàn màn hình (F11)** ở menu **Xem**. Chuột phải vào tiêu đề tab để ghi chú, đổi màu hoặc khóa tab. Xuất/nhập bộ dữ liệu, khôi phục sao lưu ở menu **File**.
 - **Đồng bộ:** menu Đồng bộ cho bật/tắt tất cả, chọn tab tham gia. Các tab nên cùng kích thước để tọa độ chuột trùng nhau.
 - **Proxy:** vào **Che779 → Quản lý Proxy** để thêm, nhập, kiểm tra proxy; gán cho từng tab hoặc chia vòng. Áp dụng cho các kết nối mới.
 - **Kích thước màn hình tab:** menu Hiển thị (176×208 … 360×640), hoặc nút Resize ở thanh dưới.

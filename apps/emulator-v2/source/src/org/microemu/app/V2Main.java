@@ -84,8 +84,70 @@ public class V2Main extends Main {
 	static int[] winState = null;
 	private static boolean fullscreen = false;
 	private static volatile Slot selected;
-	static final Color BG = new Color(0x14161D), TILE = new Color(0x1C1E27), CARD = new Color(0x242733),
-			ACCENT = new Color(0x00AEEF), HEAD = new Color(0x1E2A44), FG = new Color(0xE6E8EF), DIM = new Color(0x8A8FA3);
+	/** Giao diện: 0 Tối (mặc định), 1 Sáng. Đọc từ tabs.txt khi khởi động (áp dụng khi mở lại). */
+	static int theme = 0;
+	static Color BG = new Color(0x14161D), TILE = new Color(0x1C1E27), CARD = new Color(0x242733),
+			ACCENT = new Color(0x00AEEF), HEAD = new Color(0x1E2A44), FG = new Color(0xE6E8EF), DIM = new Color(0x8A8FA3),
+			BORDER = new Color(0x2C2F3C);
+	/** Màu tab người dùng chọn (tên, RGB); chỉ số 0 = không màu. */
+	static final String[] TAB_COLOR_NAMES = { "Không màu", "Đỏ", "Cam", "Vàng", "Lục", "Lam", "Tím" };
+	static final int[] TAB_COLORS = { -1, 0xE5484D, 0xF08A24, 0xE5C100, 0x30A46C, 0x0091FF, 0x8E4EC6 };
+	/** Ghi chú/màu/khóa theo id tab: {ghi chú, chỉ số màu, "1" nếu khóa}. Lưu trong tabs.txt dòng meta|. */
+	static final java.util.Map<Integer, String[]> META = new java.util.HashMap<Integer, String[]>();
+
+	static String[] meta(int id) {
+		String[] m = META.get(id);
+		return m == null ? new String[] { "", "0", "0" } : m;
+	}
+
+	static boolean isLocked(Slot s) {
+		return "1".equals(meta(s.id)[2]);
+	}
+
+	/** Đóng game của tab trừ khi tab bị khóa. */
+	static void closeIfUnlocked(Slot s) {
+		if (!isLocked(s)) {
+			s.close();
+		}
+	}
+
+	/** Chọn bảng màu; gọi trước khi tạo giao diện (sau khi đã biết thư mục dữ liệu). */
+	static void applyTheme(int t) {
+		theme = t == 1 ? 1 : 0;
+		if (theme == 1) {
+			BG = new Color(0xEEF0F5);
+			TILE = new Color(0xFFFFFF);
+			CARD = new Color(0xF4F6FB);
+			ACCENT = new Color(0x0A7FD1);
+			HEAD = new Color(0xD7E6FA);
+			FG = new Color(0x1B1E27);
+			DIM = new Color(0x646B80);
+			BORDER = new Color(0xC9CEDB);
+		}
+	}
+
+	static void loadTheme() {
+		try {
+			File f = new File(Che779.dataDir(), "tabs.txt");
+			if (!f.isFile()) {
+				return;
+			}
+			BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"));
+			try {
+				String line;
+				while ((line = br.readLine()) != null) {
+					if (line.startsWith("theme=")) {
+						applyTheme(Integer.parseInt(line.substring(6).trim()));
+						return;
+					}
+				}
+			} finally {
+				br.close();
+			}
+		} catch (Throwable t) {
+			Logger.debug("loadTheme", t.toString());
+		}
+	}
 	private static volatile boolean syncAll = true;
 	public static volatile boolean syncKeys = true, syncMouse = true;
 	private static volatile boolean replaying = false;
@@ -400,6 +462,10 @@ public class V2Main extends Main {
 	static void removeSelected() {
 		Slot s = selected != null && SLOTS.contains(selected) ? selected : (SLOTS.isEmpty() ? null : SLOTS.get(SLOTS.size() - 1));
 		if (s != null) {
+			if (isLocked(s)) {
+				JOptionPane.showMessageDialog(me, "Tab này đang bị khóa (bấm chuột phải vào tab để mở khóa).", "Tab bị khóa", JOptionPane.INFORMATION_MESSAGE);
+				return;
+			}
 			removeSlot(s);
 		}
 	}
@@ -407,7 +473,7 @@ public class V2Main extends Main {
 	static void closeAllGames() {
 		if (JOptionPane.showConfirmDialog(me, "Đóng tất cả game đang chạy?", "Xác nhận", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
 			for (Slot s : SLOTS) {
-				s.close();
+				closeIfUnlocked(s);
 			}
 		}
 	}
@@ -650,6 +716,23 @@ public class V2Main extends Main {
 			zoom.add(it);
 		}
 		v.add(zoom);
+		JMenu th = new JMenu("Giao diện (áp dụng khi mở lại)");
+		javax.swing.ButtonGroup tg = new javax.swing.ButtonGroup();
+		String[] tn = { "Tối", "Sáng" };
+		for (int i = 0; i < tn.length; i++) {
+			final int k = i;
+			javax.swing.JRadioButtonMenuItem it = new javax.swing.JRadioButtonMenuItem(tn[i], theme == i);
+			it.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					theme = k;
+					saveTabs();
+					JOptionPane.showMessageDialog(V2Main.this, "Đã lưu. Giao diện " + (k == 0 ? "Tối" : "Sáng") + " sẽ áp dụng khi mở lại chương trình.", "Giao diện", JOptionPane.INFORMATION_MESSAGE);
+				}
+			});
+			tg.add(it);
+			th.add(it);
+		}
+		v.add(th);
 		JMenu ip = new JMenu("Nội suy ảnh");
 		String[] in = { "Tự động (như cũ)", "Gần nhất (sắc nét)", "Mượt (bilinear)" };
 		javax.swing.ButtonGroup ig = new javax.swing.ButtonGroup();
@@ -685,6 +768,57 @@ public class V2Main extends Main {
 		});
 		v.add(max);
 		return v;
+	}
+
+	/** Menu chuột phải của tab: ghi chú, màu, khóa. */
+	static void showMetaMenu(final Slot s, Component c, int x, int y) {
+		javax.swing.JPopupMenu pm = new javax.swing.JPopupMenu();
+		JMenuItem note = new JMenuItem("Ghi chú tab...");
+		note.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				String cur = meta(s.id)[0];
+				Object r = JOptionPane.showInputDialog(me, "Ghi chú cho tab " + num(s) + " (để trống = xóa):", "Ghi chú tab",
+						JOptionPane.PLAIN_MESSAGE, null, null, cur);
+				if (r != null) {
+					setMeta(s, 0, r.toString().replace('\n', ' ').replace('|', '/').trim());
+				}
+			}
+		});
+		pm.add(note);
+		JMenu col = new JMenu("Màu tab");
+		for (int i = 0; i < TAB_COLOR_NAMES.length; i++) {
+			final int k = i;
+			JMenuItem it = new JMenuItem((i > 0 ? "■ " : "") + TAB_COLOR_NAMES[i]);
+			if (i > 0) {
+				it.setForeground(new Color(TAB_COLORS[i]));
+			}
+			it.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					setMeta(s, 1, String.valueOf(k));
+				}
+			});
+			col.add(it);
+		}
+		pm.add(col);
+		final JCheckBoxMenuItem lock = new JCheckBoxMenuItem("Khóa tab (chặn đóng/xóa nhầm)", isLocked(s));
+		lock.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				setMeta(s, 2, lock.isSelected() ? "1" : "0");
+			}
+		});
+		pm.add(lock);
+		pm.show(c, x, y);
+	}
+
+	static void setMeta(Slot s, int field, String v) {
+		String[] m = meta(s.id).clone();
+		m[field] = v;
+		META.put(s.id, m);
+		SlotView sv = VIEWS.get(s);
+		if (sv != null) {
+			sv.refresh();
+		}
+		saveTabs();
 	}
 
 	private void repaintViews() {
@@ -791,6 +925,7 @@ public class V2Main extends Main {
 			sb.append("ui=2\n");
 			sb.append("grid=").append(gridMode).append('\n');
 			sb.append("size=").append(defW).append('x').append(defH).append('\n');
+			sb.append("theme=").append(theme).append('\n');
 			sb.append("view=").append(viewMode).append('\n');
 			sb.append("interp=").append(interpMode).append('\n');
 			if (winState != null) {
@@ -798,6 +933,12 @@ public class V2Main extends Main {
 						.append(',').append(winState[3]).append(',').append(winState[4]).append('\n');
 			}
 			for (Slot s : SLOTS) {
+				String[] mt = META.get(s.id);
+				if (mt != null && (mt[0].length() > 0 || !mt[1].equals("0") || mt[2].equals("1"))) {
+					sb.append("meta|").append(s.id).append('|')
+							.append(java.util.Base64.getEncoder().encodeToString(mt[0].getBytes("UTF-8"))).append('|')
+							.append(mt[1]).append('|').append(mt[2]).append('\n');
+				}
 				sb.append("tab|").append(s.id).append('|').append(s.jarPath == null ? "" : s.jarPath).append('|')
 						.append(s.getWidthPx()).append('|').append(s.getHeightPx()).append('\n');
 			}
@@ -841,6 +982,14 @@ public class V2Main extends Main {
 							for (int i = 0; i < 5; i++) {
 								winState[i] = Integer.parseInt(p[i].trim());
 							}
+						}
+					} else if (line.startsWith("meta|")) {
+						String[] p = line.split("\\|", -1);
+						if (p.length >= 5) {
+							META.put(Integer.parseInt(p[1]), new String[] {
+									new String(java.util.Base64.getDecoder().decode(p[2]), "UTF-8"),
+									String.valueOf(Math.max(0, Math.min(TAB_COLORS.length - 1, Integer.parseInt(p[3])))),
+									p[4].equals("1") ? "1" : "0" });
 						}
 					} else if (line.startsWith("tab|")) {
 						r.add(line.split("\\|", -1));
@@ -985,7 +1134,7 @@ public class V2Main extends Main {
 		b.setBackground(on ? new Color(0x1F9D55) : new Color(0x4A4F5E));
 		b.setForeground(Color.WHITE);
 		b.setFont(b.getFont().deriveFont(Font.BOLD, 11f));
-		b.setBorder(BorderFactory.createLineBorder(on ? new Color(0x16743F) : new Color(0x2C2F3C)));
+		b.setBorder(BorderFactory.createLineBorder(on ? new Color(0x16743F) : BORDER));
 		b.setToolTipText(name + " giữa các tab đã tích Sync: " + (on ? "đang BẬT (bấm để tắt)" : "đang TẮT (bấm để bật)"));
 	}
 
@@ -1051,7 +1200,7 @@ public class V2Main extends Main {
 			public void actionPerformed(ActionEvent e) {
 				Slot s = current();
 				if (s != null) {
-					s.close();
+					closeIfUnlocked(s);
 				}
 			}
 		});
@@ -1067,7 +1216,7 @@ public class V2Main extends Main {
 		closeAll.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				for (Slot s : SLOTS) {
-					s.close();
+					closeIfUnlocked(s);
 				}
 			}
 		});
@@ -1561,6 +1710,7 @@ public class V2Main extends Main {
 	static final class SlotView extends JPanel {
 		final Slot slot;
 		private final JLabel title = new JLabel();
+		private final JPanel head = new JPanel(new BorderLayout(4, 0));
 		private final JCheckBox syncB = new JCheckBox("Sync", true);
 		private final JButton proxyB = new JButton("P");
 		private final JButton closeB = new JButton("×");
@@ -1579,7 +1729,6 @@ public class V2Main extends Main {
 			this.slot = s;
 			setBackground(TILE);
 			// ---- header
-			JPanel head = new JPanel(new BorderLayout(4, 0));
 			head.setBackground(TILE);
 			head.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
 			title.setForeground(FG);
@@ -1646,6 +1795,9 @@ public class V2Main extends Main {
 			// ---- su kien
 			MouseAdapter pick = new MouseAdapter() {
 				public void mousePressed(MouseEvent e) {
+					if (e.isPopupTrigger()) {
+						showMetaMenu(s, e.getComponent(), e.getX(), e.getY());
+					}
 					select(s);
 					if (s.state == Slot.State.RUNNING) {
 						s.devicePanel.requestFocusInWindow();
@@ -1656,9 +1808,20 @@ public class V2Main extends Main {
 			card.addMouseListener(pick);
 			head.addMouseListener(pick);
 			holder.addMouseListener(pick);
+			MouseAdapter popup = new MouseAdapter() {
+				public void mouseReleased(MouseEvent e) {
+					if (e.isPopupTrigger()) {
+						showMetaMenu(s, e.getComponent(), e.getX(), e.getY());
+					}
+				}
+			};
+			head.addMouseListener(popup);
+			title.addMouseListener(popup);
+			card.addMouseListener(popup);
+			title.addMouseListener(pick);
 			card.addMouseListener(new MouseAdapter() {
 				public void mouseClicked(MouseEvent e) {
-					if (s.state == Slot.State.EMPTY) {
+					if (e.getButton() == MouseEvent.BUTTON1 && s.state == Slot.State.EMPTY) {
 						chooseAndOpen(s);
 					}
 				}
@@ -1673,7 +1836,7 @@ public class V2Main extends Main {
 			});
 			closeB.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
-					s.close();
+					closeIfUnlocked(s);
 				}
 			});
 			syncB.addActionListener(new ActionListener() {
@@ -1697,7 +1860,7 @@ public class V2Main extends Main {
 
 		void paintBorder() {
 			boolean sel = selected == slot;
-			setBorder(BorderFactory.createLineBorder(sel ? ACCENT : new Color(0x2C2F3C), sel ? 2 : 1));
+			setBorder(BorderFactory.createLineBorder(sel ? ACCENT : BORDER, sel ? 2 : 1));
 			title.setOpaque(sel);
 			title.setBackground(HEAD);
 		}
@@ -1738,7 +1901,17 @@ public class V2Main extends Main {
 				st = "Trống";
 			}
 			String shown = st != null && st.length() > 22 ? st.substring(0, 21) + "…" : st;
-			title.setText("Tab " + num(slot) + ": [" + shown + "]");
+			String[] mt = meta(slot.id);
+			String note = mt[0].length() > 18 ? mt[0].substring(0, 17) + "…" : mt[0];
+			title.setText((isLocked(slot) ? "🔒 " : "") + "Tab " + num(slot) + ": [" + shown + "]"
+					+ (note.length() > 0 ? "  · " + note : ""));
+			title.setToolTipText(mt[0].length() > 0 ? mt[0] : null);
+			int ci = Integer.parseInt(mt[1]);
+			head.setBorder(BorderFactory.createCompoundBorder(
+					ci > 0 ? BorderFactory.createMatteBorder(0, 4, 0, 0, new Color(TAB_COLORS[ci]))
+							: BorderFactory.createEmptyBorder(0, 0, 0, 0),
+					BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+			closeB.setEnabled(!isLocked(slot));
 			actionB.setVisible(false);
 			logB.setVisible(slot.state == Slot.State.ENDED || slot.state == Slot.State.ERROR);
 			switch (slot.state) {
@@ -2251,6 +2424,7 @@ public class V2Main extends Main {
 	public static void main(String[] args) {
 		Che779.NAME = "Che779 EmulatorV2";
 		Che779.APP_DIR = "Che779-EmulatorV2";
+		loadTheme();
 		Config.FILE_NAME = "Che779V2.xml";
 		org.microemu.device.DeviceFactory.slotMode = true;
 		try {
