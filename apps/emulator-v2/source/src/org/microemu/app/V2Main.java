@@ -45,6 +45,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -83,6 +84,10 @@ public class V2Main extends Main {
 	/** Cửa sổ nhớ lại: x,y,w,h,maximized (null = chưa có). */
 	static int[] winState = null;
 	private static boolean fullscreen = false;
+	/** Bố cục: 0 Cổ điển, 1 Mới (danh sách tab trái, game giữa, thông tin tab phải; chỉ ở dạng Tab). */
+	static int layout = 1;
+	private static SidePanels side;
+	private static boolean syncing;
 	private static volatile Slot selected;
 	/** Giao diện: 0 Tối (mặc định), 1 Sáng. Đọc từ tabs.txt khi khởi động (áp dụng khi mở lại). */
 	static int theme = 0;
@@ -211,6 +216,10 @@ public class V2Main extends Main {
 				Component c = tabs.getSelectedComponent();
 				if (c instanceof SlotView) {
 					((SlotView) c).focusGame();
+					if (layout == 1 && !syncing) {
+						select(((SlotView) c).slot);
+					}
+					refreshSide();
 				}
 			}
 		});
@@ -414,6 +423,7 @@ public class V2Main extends Main {
 				tabs.setTitleAt(i, tabTitle(s));
 			}
 		}
+		refreshSide();
 		saveTabs();
 	}
 
@@ -457,6 +467,7 @@ public class V2Main extends Main {
 		if (s != null && VIEWS.get(s) != null) {
 			VIEWS.get(s).paintBorder();
 		}
+		refreshSide();
 	}
 
 	static void removeSelected() {
@@ -523,11 +534,22 @@ public class V2Main extends Main {
 			if (sel != null && tabs.indexOfComponent(sel) >= 0) {
 				tabs.setSelectedComponent(sel);
 			}
-			host.add(tabs, BorderLayout.CENTER);
+			applyTabStrip();
+			if (layout == 1) {
+				if (side == null) {
+					side = new SidePanels();
+				}
+				host.add(side.left, BorderLayout.WEST);
+				host.add(side.center(tabs), BorderLayout.CENTER);
+				host.add(side.right, BorderLayout.EAST);
+			} else {
+				host.add(tabs, BorderLayout.CENTER);
+			}
 		}
 		for (SlotView v : VIEWS.values()) {
 			v.refresh();
 		}
+		refreshSide();
 		host.revalidate();
 		host.repaint();
 		if (me != null) {
@@ -695,10 +717,40 @@ public class V2Main extends Main {
 	// ---- menu "Xem", F11, công cụ dữ liệu (từ 1.4.0)
 	private JMenu buildViewMenu(JCheckBoxMenuItem tabMode, JCheckBoxMenuItem gridItem, JMenu size) {
 		JMenu v = new JMenu("Xem");
+		final JCheckBoxMenuItem tm = tabMode, gm = gridItem;
+		v.addMenuListener(new javax.swing.event.MenuListener() {
+			public void menuSelected(javax.swing.event.MenuEvent e) {
+				tm.setSelected(!gridMode); // trạng thái thật (dữ liệu tab nạp sau khi dựng menu)
+				gm.setSelected(gridMode);
+			}
+
+			public void menuDeselected(javax.swing.event.MenuEvent e) {
+			}
+
+			public void menuCanceled(javax.swing.event.MenuEvent e) {
+			}
+		});
 		v.add(tabMode);
 		v.add(gridItem);
 		v.add(size);
 		v.addSeparator();
+		JMenu lay = new JMenu("Bố cục (dạng Tab)");
+		javax.swing.ButtonGroup lg = new javax.swing.ButtonGroup();
+		String[] ln = { "Cổ điển (thanh tab ngang)", "Mới (danh sách tab + thông tin tab)" };
+		for (int i = 0; i < ln.length; i++) {
+			final int k = i;
+			javax.swing.JRadioButtonMenuItem it = new javax.swing.JRadioButtonMenuItem(ln[i], layout == i);
+			it.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					layout = k;
+					saveTabs();
+					rebuild();
+				}
+			});
+			lg.add(it);
+			lay.add(it);
+		}
+		v.add(lay);
 		JMenu zoom = new JMenu("Phóng");
 		String[] zn = { "Tự động (như cũ, tối đa 3x)", "Số nguyên (nét, không nhòe)", "Vừa khung (tối đa 6x)" };
 		javax.swing.ButtonGroup zg = new javax.swing.ButtonGroup();
@@ -926,6 +978,7 @@ public class V2Main extends Main {
 			sb.append("grid=").append(gridMode).append('\n');
 			sb.append("size=").append(defW).append('x').append(defH).append('\n');
 			sb.append("theme=").append(theme).append('\n');
+			sb.append("layout=").append(layout).append('\n');
 			sb.append("view=").append(viewMode).append('\n');
 			sb.append("interp=").append(interpMode).append('\n');
 			if (winState != null) {
@@ -971,6 +1024,8 @@ public class V2Main extends Main {
 						String[] p = line.substring(5).split("x");
 						defW = Integer.parseInt(p[0]);
 						defH = Integer.parseInt(p[1]);
+					} else if (line.startsWith("layout=")) {
+						layout = Integer.parseInt(line.substring(7).trim()) == 0 ? 0 : 1;
 					} else if (line.startsWith("view=")) {
 						viewMode = Math.max(0, Math.min(2, Integer.parseInt(line.substring(5).trim())));
 					} else if (line.startsWith("interp=")) {
@@ -1964,6 +2019,397 @@ public class V2Main extends Main {
 		}
 	}
 
+
+	/** Ẩn thanh tab ngang của JTabbedPane khi dùng bố cục Mới (danh sách tab bên trái thay thế). */
+	static void applyTabStrip() {
+		if (layout == 1) {
+			tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI() {
+				protected int calculateTabAreaHeight(int tabPlacement, int horizRunCount, int maxTabHeight) {
+					return 0;
+				}
+
+				protected void paintTabArea(java.awt.Graphics g, int tabPlacement, int selectedIndex) {
+				}
+
+				protected void paintContentBorder(java.awt.Graphics g, int tabPlacement, int selectedIndex) {
+				}
+
+				protected Insets getContentBorderInsets(int tabPlacement) {
+					return new Insets(0, 0, 0, 0);
+				}
+
+				protected Insets getTabAreaInsets(int tabPlacement) {
+					return new Insets(0, 0, 0, 0);
+				}
+			});
+		} else {
+			tabs.updateUI();
+		}
+		tabs.setBackground(BG);
+		tabs.setForeground(FG);
+	}
+
+	static void refreshSide() {
+		if (side != null) {
+			side.refresh();
+		}
+	}
+
+	/** Bố cục Mới: danh sách tab (trái), thanh thông tin giữa, bảng Thông tin tab (phải). */
+	static final class SidePanels {
+		final JPanel left = new JPanel(new BorderLayout());
+		final JPanel right = new JPanel();
+		private final JPanel center = new JPanel(new BorderLayout());
+		private final JLabel head = new JLabel();
+		private final JLabel chips = new JLabel();
+		private final DefaultListModel model = new DefaultListModel();
+		private final JList list = new JList(model);
+		private final JLabel rName = new JLabel("-");
+		private final javax.swing.JTextField rNote = new javax.swing.JTextField();
+		private final JComboBox rColor = new JComboBox(TAB_COLOR_NAMES);
+		private final JLabel rProxy = new JLabel("-");
+		private final JCheckBox rLock = new JCheckBox("Khóa tab (chặn đóng/xóa nhầm)");
+		private final JCheckBox rSync = new JCheckBox("Tham gia đồng bộ");
+		private final JButton rProxyB = new JButton("Proxy...");
+		private final JButton rLog = new JButton("Xem log tab");
+		private final JButton rRestart = new JButton("Khởi động lại game");
+		private Slot shown;
+		private boolean updating;
+
+		SidePanels() {
+			// ---- trái
+			left.setBackground(BG);
+			left.setPreferredSize(new Dimension(236, 100));
+			left.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, BORDER));
+			JLabel t = new JLabel("  Danh sách tab");
+			t.setForeground(FG);
+			t.setFont(t.getFont().deriveFont(Font.BOLD, 13f));
+			t.setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
+			left.add(t, BorderLayout.NORTH);
+			list.setBackground(BG);
+			list.setFixedCellHeight(62);
+			list.setCellRenderer(new javax.swing.ListCellRenderer() {
+				public Component getListCellRendererComponent(JList l, Object v, int i, boolean sel, boolean foc) {
+					return new TabRow((Slot) v, sel);
+				}
+			});
+			list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
+				public void valueChanged(javax.swing.event.ListSelectionEvent e) {
+					if (e.getValueIsAdjusting() || updating) {
+						return;
+					}
+					Slot s = (Slot) list.getSelectedValue();
+					SlotView v = s == null ? null : VIEWS.get(s);
+					if (v != null && !gridMode) {
+						syncing = true;
+						try {
+							tabs.setSelectedComponent(v);
+						} finally {
+							syncing = false;
+						}
+						select(s);
+						v.focusGame();
+					}
+				}
+			});
+			list.addMouseListener(new MouseAdapter() {
+				public void mousePressed(MouseEvent e) {
+					int i = list.locationToIndex(e.getPoint());
+					if (i >= 0 && e.isPopupTrigger()) {
+						list.setSelectedIndex(i);
+						showMetaMenu((Slot) model.get(i), list, e.getX(), e.getY());
+					}
+				}
+
+				public void mouseReleased(MouseEvent e) {
+					mousePressed(e);
+				}
+			});
+			JScrollPane sp = new JScrollPane(list);
+			sp.setBorder(null);
+			sp.getViewport().setBackground(BG);
+			left.add(sp, BorderLayout.CENTER);
+			JButton add = new JButton("+ Thêm tab trống");
+			add.setFocusable(false);
+			add.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					addSlot();
+				}
+			});
+			JPanel south = new JPanel(new BorderLayout());
+			south.setOpaque(false);
+			south.setBorder(BorderFactory.createEmptyBorder(6, 8, 8, 8));
+			south.add(add, BorderLayout.CENTER);
+			left.add(south, BorderLayout.SOUTH);
+
+			// ---- giữa (thanh thông tin trên game)
+			center.setBackground(BG);
+			JPanel top = new JPanel(new BorderLayout());
+			top.setBackground(BG);
+			top.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+			head.setForeground(FG);
+			head.setFont(head.getFont().deriveFont(Font.BOLD, 13f));
+			chips.setForeground(DIM);
+			top.add(head, BorderLayout.CENTER);
+			top.add(chips, BorderLayout.EAST);
+			center.add(top, BorderLayout.NORTH);
+
+			// ---- phải
+			right.setLayout(new javax.swing.BoxLayout(right, javax.swing.BoxLayout.Y_AXIS));
+			right.setBackground(BG);
+			right.setPreferredSize(new Dimension(272, 100));
+			right.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, BORDER),
+					BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+			JLabel rt = new JLabel("Thông tin tab");
+			rt.setForeground(FG);
+			rt.setFont(rt.getFont().deriveFont(Font.BOLD, 13f));
+			addR(rt);
+			addR(label("Game"));
+			rName.setForeground(FG);
+			addR(rName);
+			addR(label("Ghi chú"));
+			addR(rNote);
+			addR(label("Màu"));
+			addR(rColor);
+			addR(label("Proxy"));
+			rProxy.setForeground(FG);
+			addR(rProxy);
+			addR(rProxyB);
+			right.add(Box.createVerticalStrut(8));
+			for (JCheckBox c : new JCheckBox[] { rLock, rSync }) {
+				c.setOpaque(false);
+				c.setForeground(FG);
+				c.setFocusable(false);
+				addR(c);
+			}
+			right.add(Box.createVerticalStrut(8));
+			addR(rLog);
+			addR(rRestart);
+			right.add(Box.createVerticalGlue());
+			rNote.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					commitNote();
+				}
+			});
+			rNote.addFocusListener(new java.awt.event.FocusAdapter() {
+				public void focusLost(java.awt.event.FocusEvent e) {
+					commitNote();
+				}
+			});
+			rColor.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (!updating && shown != null) {
+						setMeta(shown, 1, String.valueOf(rColor.getSelectedIndex()));
+					}
+				}
+			});
+			rLock.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (!updating && shown != null) {
+						setMeta(shown, 2, rLock.isSelected() ? "1" : "0");
+					}
+				}
+			});
+			rSync.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (!updating && shown != null) {
+						shown.syncEnabled = rSync.isSelected();
+						VIEWS.get(shown).refresh();
+					}
+				}
+			});
+			rProxyB.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (shown != null) {
+						showProxyMenu(shown, rProxyB);
+					}
+				}
+			});
+			rLog.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (shown != null) {
+						showLog(shown);
+					}
+				}
+			});
+			rRestart.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					if (shown != null && shown.jarPath != null) {
+						shown.open(shown.jarPath);
+					}
+				}
+			});
+			// màu theo giao diện hiện tại cho ô nhập/nút của bảng phải
+			rNote.setBackground(CARD);
+			rNote.setForeground(FG);
+			rNote.setCaretColor(FG);
+			rNote.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDER),
+					BorderFactory.createEmptyBorder(3, 6, 3, 6)));
+			rColor.setBackground(CARD);
+			rColor.setForeground(FG);
+			for (JButton b : new JButton[] { rProxyB, rLog, rRestart }) {
+				b.setBackground(CARD);
+				b.setForeground(FG);
+				b.setFocusable(false);
+			}
+			// thu gọn theo bề rộng cửa sổ: nhỏ thì ẩn bảng phải, rất nhỏ thì thu danh sách
+			host.addComponentListener(new java.awt.event.ComponentAdapter() {
+				public void componentResized(java.awt.event.ComponentEvent e) {
+					int w = host.getWidth();
+					right.setVisible(w >= 1000);
+					left.setPreferredSize(new Dimension(w < 760 ? 168 : 236, 100));
+					host.revalidate();
+				}
+			});
+		}
+
+		private JLabel label(String s) {
+			JLabel l = new JLabel(s);
+			l.setForeground(DIM);
+			l.setFont(l.getFont().deriveFont(11f));
+			l.setBorder(BorderFactory.createEmptyBorder(8, 0, 2, 0));
+			return l;
+		}
+
+		private void addR(JComponent c) {
+			c.setAlignmentX(0f);
+			c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+			right.add(c);
+		}
+
+		private void commitNote() {
+			if (!updating && shown != null && !rNote.getText().equals(meta(shown.id)[0])) {
+				setMeta(shown, 0, rNote.getText().replace('\n', ' ').replace('|', '/').trim());
+			}
+		}
+
+		Component center(Component tabsPane) {
+			center.add(tabsPane, BorderLayout.CENTER);
+			return center;
+		}
+
+		void refresh() {
+			updating = true;
+			try {
+				Slot cur = V2Main.current();
+				model.clear();
+				for (Slot s : SLOTS) {
+					model.addElement(s);
+				}
+				if (cur != null) {
+					list.setSelectedValue(cur, true);
+				}
+				shown = cur;
+				if (cur == null) {
+					return;
+				}
+				String[] mt = meta(cur.id);
+				head.setText("Tab " + num(cur) + " · " + (cur.state == Slot.State.RUNNING ? cur.name : stateText(cur))
+						+ (mt[0].length() > 0 ? " — " + mt[0] : ""));
+				chips.setText("Phóng: " + new String[] { "Tự động", "Số nguyên", "Vừa khung" }[viewMode] + "  ·  Nội suy: "
+						+ new String[] { "Tự động", "Gần nhất", "Mượt" }[interpMode]);
+				rName.setText(cur.state == Slot.State.RUNNING ? cur.name : stateText(cur));
+				if (!rNote.getText().equals(mt[0]) && !rNote.hasFocus()) {
+					rNote.setText(mt[0]);
+				}
+				rColor.setSelectedIndex(Integer.parseInt(mt[1]));
+				rLock.setSelected("1".equals(mt[2]));
+				rSync.setSelected(cur.syncEnabled);
+				rProxy.setText(proxyText(cur));
+				rRestart.setEnabled(cur.jarPath != null);
+				rRestart.setVisible(true);
+			} finally {
+				updating = false;
+				left.repaint();
+				right.repaint();
+			}
+		}
+	}
+
+	static String stateText(Slot s) {
+		switch (s.state) {
+		case LOADING:
+			return "Đang nạp";
+		case RUNNING:
+			return "Chạy";
+		case ENDED:
+			return "Đã thoát";
+		case ERROR:
+			return "Lỗi";
+		default:
+			return "Trống";
+		}
+	}
+
+	static String proxyText(Slot s) {
+		if (!ProxyManager.hasSlotSetting(s.id)) {
+			return "Dùng chung";
+		}
+		ProxyManager.Proxy p = ProxyManager.slotProxyOf(s.id);
+		return p == null ? "Trực tiếp" : p.host + ":" + p.port;
+	}
+
+	/** Một dòng của danh sách tab: dải màu, chấm trạng thái, tên, chip trạng thái, proxy. */
+	static final class TabRow extends JPanel {
+		private final Slot s;
+		private final boolean sel;
+
+		TabRow(Slot s, boolean sel) {
+			this.s = s;
+			this.sel = sel;
+			setOpaque(false);
+		}
+
+		protected void paintComponent(java.awt.Graphics g0) {
+			java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+			g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+					java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			int w = getWidth() - 12, h = getHeight() - 8;
+			g.translate(6, 4);
+			g.setColor(sel ? HEAD : CARD);
+			g.fillRoundRect(0, 0, w, h, 12, 12);
+			g.setColor(sel ? ACCENT : BORDER);
+			g.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+			String[] mt = meta(s.id);
+			int ci = Integer.parseInt(mt[1]);
+			if (ci > 0) {
+				g.setColor(new Color(TAB_COLORS[ci]));
+				g.fillRoundRect(0, 6, 4, h - 12, 4, 4);
+			}
+			Color dot = s.state == Slot.State.RUNNING ? new Color(0x30A46C)
+					: s.state == Slot.State.ERROR ? new Color(0xE5484D)
+							: s.state == Slot.State.LOADING ? new Color(0xE5C100) : DIM;
+			g.setColor(dot);
+			g.fillOval(12, 12, 8, 8);
+			g.setColor(FG);
+			g.setFont(getFont().deriveFont(Font.BOLD, 12f));
+			String title = (isLocked(s) ? "🔒 " : "") + "Tab " + num(s) + (mt[0].length() > 0 ? " · " + mt[0] : "");
+			g.drawString(clip(g, title, w - 40), 28, 20);
+			String st = stateText(s);
+			g.setFont(getFont().deriveFont(Font.BOLD, 10f));
+			int cw = g.getFontMetrics().stringWidth(st) + 14;
+			g.setColor(dot);
+			g.drawRoundRect(12, 28, cw, 16, 16, 16);
+			g.drawString(st, 19, 40);
+			g.setColor(DIM);
+			g.setFont(getFont().deriveFont(10f));
+			g.drawString(clip(g, "Proxy: " + proxyText(s), w - cw - 34), 12 + cw + 8, 40);
+			g.dispose();
+		}
+
+		private static String clip(java.awt.Graphics2D g, String t, int max) {
+			java.awt.FontMetrics fm = g.getFontMetrics();
+			if (fm.stringWidth(t) <= max) {
+				return t;
+			}
+			while (t.length() > 1 && fm.stringWidth(t + "…") > max) {
+				t = t.substring(0, t.length() - 1);
+			}
+			return t + "…";
+		}
+	}
+
 	/**
 	 * Luoi co gian theo khung nhin: chon so cot de moi o to nhat co the (o trong co the nho dan nhu ban goc);
 	 * chi hien thanh cuon doc khi khong the nho hon nua (co game dang chay can kich thuoc that).
@@ -2192,6 +2638,37 @@ public class V2Main extends Main {
 			btn.add(del);
 			btn.add(chk);
 			btn.add(imp);
+			JButton paste = new JButton("Dán từ clipboard");
+			btn.add(paste);
+			paste.addActionListener(new ActionListener() {
+				public void actionPerformed(ActionEvent e) {
+					// mỗi dòng một proxy: host:port, host:port:user:pass hoặc user:pass@host:port
+					try {
+						String t = (String) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+								.getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+						int ok = 0, bad = 0;
+						for (String line : t.split("\\r?\\n")) {
+							if (line.trim().length() == 0) {
+								continue;
+							}
+							ProxyManager.Proxy p = parseProxyLine(line);
+							if (p == null) {
+								bad++;
+							} else {
+								ProxyManager.all().add(p);
+								ok++;
+							}
+						}
+						if (ok > 0) {
+							ProxyManager.save();
+							reload();
+						}
+						JOptionPane.showMessageDialog(ProxyDialog.this, "Đã thêm " + ok + " proxy" + (bad > 0 ? ", bỏ qua " + bad + " dòng sai định dạng" : "") + ".");
+					} catch (Throwable ex) {
+						JOptionPane.showMessageDialog(ProxyDialog.this, "Clipboard không có văn bản proxy.");
+					}
+				}
+			});
 			left.add(btn, BorderLayout.SOUTH);
 			JPanel rp = new JPanel(new BorderLayout());
 			rp.setBorder(BorderFactory.createTitledBorder("Gán Proxy cho từng Tab"));

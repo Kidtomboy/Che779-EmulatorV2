@@ -5,6 +5,8 @@ Chỉ ghi những gì **phiên bản hiện tại** đang làm được. Lịch 
 ## [1.4.0] — đang phát triển (chưa phát hành, chưa chạy thử trên Windows: `NOT_RUN`)
 
 ### Giao diện (đã làm, chạy thử trên Linux/Xvfb; Windows `NOT_RUN`)
+- **Bố cục Mới (dạng Tab, mặc định):** danh sách tab bên trái (dải màu, chấm và chip trạng thái, proxy, khóa), game ở giữa, bảng **Thông tin tab** bên phải (ghi chú, màu, proxy, khóa, đồng bộ, xem log, khởi động lại game). Cửa sổ hẹp thì tự thu gọn bảng. Chuyển về **Cổ điển** ở Xem → Bố cục. Chưa làm: thanh trượt FPS/tốc độ theo từng tab (V2 chỉ có FPS/tốc độ toàn cục trong Options).
+- Hộp thoại Proxy Management có nút **Dán từ clipboard**.
 - Menu mới **Xem** (Dạng Tab/Lưới, Kích thước màn hình tab, **Phóng**, **Nội suy ảnh**, Toàn màn hình **F11**, Phóng to/Khôi phục). Hai mục Phóng/Nội suy mặc định "Tự động" = đúng cách vẽ của 1.3.1; chọn "Số nguyên" + "Gần nhất" để hình luôn nét. Lựa chọn được nhớ trong `tabs.txt`.
 - Menu **File**: Xuất/Nhập bộ dữ liệu (.zip, mật khẩu proxy mã hóa lại bằng cụm mật khẩu; để trống = không xuất mật khẩu), Khôi phục từ sao lưu, Mở thư mục dữ liệu. Menu **Help**: Mở thư mục dữ liệu, Xuất báo cáo lỗi (không chứa proxy).
 - Menu **Xem → Giao diện**: Tối (mặc định) hoặc Sáng; áp dụng khi mở lại chương trình.
