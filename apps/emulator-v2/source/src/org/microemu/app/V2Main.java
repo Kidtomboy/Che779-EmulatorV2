@@ -2909,6 +2909,8 @@ public class V2Main extends Main {
 		} catch (Exception ex) {
 			Logger.error(ex);
 		}
+		// Bộ giao diện chung phải cài SAU khi đặt Look&Feel, nếu không sẽ bị ghi đè
+		Skin.install(BG, CARD, HEAD, FG, DIM, ACCENT, BORDER);
 		final List<String> params = new ArrayList<String>();
 		for (String a : args) {
 			params.add(a);
